@@ -102,6 +102,14 @@
   #dbg button.x{background:none;color:#aaa;padding:.2em .5em}
   #dbg .log{margin-top:.5em;max-height:7.5em;overflow:auto;color:#9fe0b5;font-family:ui-monospace,Menlo,monospace;white-space:pre;font-size:.92em;background:#000;border-radius:.4em;padding:.4em .5em}
 </style>
+<!-- Google Analytics 4 (Plus Factor, Ad Mini Games). Cookieless: nothing is stored on the device. -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-N579HZ845K"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){ dataLayer.push(arguments); }
+  gtag('js', new Date());
+  gtag('config', 'G-N579HZ845K', {send_page_view: false, client_storage: 'none', anonymize_ip: true});
+</script>
 </head>
 <body>
 <div id="wrap">
@@ -251,7 +259,26 @@ function setMood(k, anim){
   if (anim){ el.classList.remove('bump', 'wob'); void el.offsetWidth; el.classList.add(anim); }
 }
 function baseMood(){ return moisture >= 60 ? 'smile' : moisture >= 30 ? 'neutral' : 'sad'; }
+// GA4: only the funnel events go out, with the game name on each
+const GA_GAME = 'boroplus_lipbalm_catch';
+const GA_MAP = {ad_start:'ad_view', first_interaction:'first_interaction', game_start:'game_start', round_end:'game_end',
+  end_card:'end_card_view', cta_tap:'cta_click', replay:'replay', mute:'sound_toggle', unmute:'sound_toggle'};
+let gaTier = null, gaPlays = 0; const gaOnce = new Set();
+const tierOf = m => m >= 90 ? 'high' : m >= 60 ? 'mid' : 'low';
+function gaSend(name, d){
+  const ev = GA_MAP[name]; if (!ev || typeof gtag !== 'function') return;
+  if (name === 'ad_start' || name === 'first_interaction'){ if (gaOnce.has(name)) return; gaOnce.add(name); }
+  const p = {game: GA_GAME};
+  if (name === 'ad_start') p.start_type = d.mode;
+  if (name === 'game_start'){ gaPlays++; p.start_type = d.how; p.play_number = gaPlays; }
+  if (name === 'round_end'){ gaTier = tierOf(d.moisture); Object.assign(p, {tier: gaTier, moisture: d.moisture, oils_caught: d.caught, hits: d.hits, end_reason: d.reason, play_number: gaPlays}); }
+  if (name === 'end_card'){ gaTier = d.tier; Object.assign(p, {tier: d.tier, moisture: d.moisture}); }
+  if (name === 'cta_tap' || name === 'replay'){ p.tier = gaTier; p.play_number = gaPlays; }
+  if (name === 'mute' || name === 'unmute') p.sound = name === 'mute' ? 'off' : 'on';
+  try { gtag('event', ev, Object.assign(p, name === 'cta_tap' ? {transport_type: 'beacon'} : {})); } catch (err) {}
+}
 function track(name, data){
+  gaSend(name, data || {});
   const e = Object.assign({ev: name, t: +(t || 0).toFixed(1)}, data || {});
   events.push(e); console.log('[ad-event]', e);
   // Production: forward to the ad network / analytics SDK here.
