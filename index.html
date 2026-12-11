@@ -280,6 +280,7 @@ function setMood(k, anim){
 function baseMood(){ return moisture >= 60 ? 'smile' : moisture >= 30 ? 'neutral' : 'sad'; }
 // GA4: only the funnel events go out, with the game name on each
 const GA_GAME = 'boroplus_lipbalm_catch';
+const VIDEO_LANG = 'hindi';
 const GA_MAP = {ad_start:'ad_view', first_interaction:'first_interaction', game_start:'game_start', round_end:'game_end',
   end_card:'end_card_view', cta_tap:'cta_click', video_unmute:'video_unmute', video_complete:'video_complete', video_start:'video_start', video_progress:'video_progress', video_blocked:'video_blocked', video_play_tap:'video_play_tap', video_replay:'video_replay', replay:'replay', mute:'sound_toggle', unmute:'sound_toggle'};
 let gaTier = null, gaPlays = 0; const gaOnce = new Set();
@@ -293,6 +294,7 @@ function gaSend(name, d){
   if (name === 'round_end'){ gaTier = tierOf(d.moisture); Object.assign(p, {tier: gaTier, moisture: d.moisture, oils_caught: d.caught, hits: d.hits, end_reason: d.reason, play_number: gaPlays}); }
   if (name === 'end_card'){ gaTier = d.tier; Object.assign(p, {tier: d.tier, moisture: d.moisture}); }
   if (name === 'cta_tap' || name === 'replay' || name.startsWith('video_')){ p.tier = gaTier; p.play_number = gaPlays; }
+  if (name.startsWith('video_') || name === 'cta_tap' || name === 'replay') p.video_lang = VIDEO_LANG;
   if (name.startsWith('video_')){ if (d.sound) p.sound = d.sound; if (d.percent) p.percent = d.percent; }
   if ((name === 'cta_tap' || name === 'replay') && typeof vWatched === 'number' && endShown) p.video_seconds = Math.round(vWatched);
   if (name === 'mute' || name === 'unmute') p.sound = name === 'mute' ? 'off' : 'on';
@@ -361,6 +363,11 @@ function sfxEnd(tier){
   seq.forEach((m, i) => { note(n + i * .11, m, .5, 'sine', .14); note(n + i * .11, m + 12, .3, 'triangle', .03); });
   if (tier === 'high') note(n + seq.length * .11, 84, 1.1, 'sine', .12);
 }
+// the game starts only from Play Now
+$('play').addEventListener('pointerdown', e => {
+  e.stopPropagation(); if (started || endShown) return;
+  onInput(); startGame('touch');
+});
 const sndBtn = $('snd');
 sndBtn.addEventListener('pointerdown', e => {
   e.stopPropagation(); audioInit(); muted = !muted;
@@ -376,10 +383,10 @@ function onInput(){
   if (mode === 'idle') mode = 'play';
   if (autoMode){ autoMode = false; track('auto_off'); }
   if (!interacted){ interacted = true; track('first_interaction'); }
-  if (!started) startGame('touch');
 }
 wrap.addEventListener('pointerdown', e => {
   if (endShown) return;
+  if (!started && mode !== 'idle'){ onInput(); return; }  // before Play Now, taps do nothing
   const r = wrap.getBoundingClientRect();
   ptr = {x: e.clientX, startX: e.clientX, dragging: false, side: (e.clientX - r.left) < r.width / 2 ? -1 : 1, t0: t};
   onInput();
@@ -528,7 +535,7 @@ function showEnd(){
 // ================= update =================
 function update(dt){
   t += dt;
-  if (!started && !endShown && t >= START_AUTO) startGame('auto');
+  if (!started && !endShown && mode === 'idle' && t >= START_AUTO) startGame('auto');  // only the #idle preview starts itself
 
   // steering
   const lo = TUBE_W / 2 + 8, hi = W - TUBE_W / 2 - 8;
